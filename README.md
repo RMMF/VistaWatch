@@ -10,6 +10,7 @@ Enter keywords like so;
 ```ini
 Tank
 Propane
+Grill
 ```
 
 The three of these keywords are treated individually. Any item that has `tank` or `propane` in it's name will be discovered - but, we want propane tanks, not `tankard` or `tank top`. So what we can do, is instead of looking for singular words - we can make them more specific.
