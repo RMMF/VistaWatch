@@ -1,0 +1,304 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="card">
+      <div class="card-header">Settings</div>
+      <div class="card-body">
+        <div class="mb-3">
+          <div class="form-text">Connecting your Discord account allows the app to tag you specifically for your watched items.</div>
+        </div>
+
+        {% if current_user.discord_user_id %}
+          <div class="mb-3">
+            <div class="fw-semibold">Discord connected</div>
+            <div class="text-muted small">{{ current_user.discord_username or '' }}</div>
+          </div>
+          <form method="post" action="{{ url_for('auth.discord_disconnect') }}">
+            <button class="btn btn-outline-secondary" type="submit">Disconnect Discord</button>
+          </form>
+        {% else %}
+          <a class="btn btn-primary" href="{{ url_for('auth.discord_connect') }}">Connect Discord</a>
+        {% endif %}
+
+        <div class="mt-2">
+          <a class="btn btn-outline-primary" href="https://discord.gg/cztR5eBAKG" target="_blank" rel="noreferrer">Join Discord</a>
+        </div>
+
+        {% if current_user.discord_user_id %}
+          <form method="post" action="{{ url_for('dashboard.create_thread') }}" class="mt-2">
+            <button class="btn btn-outline-secondary" type="submit">Create my channel</button>
+          </form>
+
+          {% if current_user.discord_thread_id and not current_user.discord_thread_private %}
+            <form method="post" action="{{ url_for('dashboard.make_thread_private') }}" class="mt-2">
+              <button class="btn btn-outline-secondary" type="submit">Make my channel private</button>
+            </form>
+          {% endif %}
+        {% endif %}
+
+        <div id="scanAlert" class="alert d-none mt-3" role="alert"></div>
+
+        <form id="scanNowForm" method="post" action="{{ url_for('dashboard.scan_now') }}" class="mt-3">
+          <button id="scanNowBtn" class="btn btn-success" type="submit">Scan now</button>
+        </form>
+
+        <div id="scanProgress" class="mt-3 d-none">
+          <div class="d-flex align-items-center gap-2">
+            <div class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></div>
+            <div class="text-muted">Scanning VistaAuction…</div>
+          </div>
+          <div class="progress mt-2" style="height: 6px;">
+            <div class="progress-bar progress-bar-striped progress-bar-animated" style="width: 100%"></div>
+          </div>
+        </div>
+
+        <div id="scanDetails" class="mt-3 d-none"></div>
+      </div>
+    </div>
+
+    <div class="card mt-4">
+      <div class="card-header">Keywords</div>
+      <div class="card-body">
+        <form method="post" action="{{ url_for('dashboard.add_keyword') }}" class="row g-2">
+          <div class="col-8">
+            <input class="form-control" type="text" name="phrase" placeholder="e.g. art3d | flooring" required>
+          </div>
+          <div class="col-4 d-grid">
+            <button class="btn btn-success" type="submit">Add</button>
+          </div>
+        </form>
+
+        <div class="form-text mt-2">Use <code>|</code> to require multiple terms (any order). Example: <code>Queen | Mattress | Topper</code></div>
+
+        <hr>
+
+        {% if keywords %}
+          <div class="list-group">
+            {% for kw in keywords %}
+              <div class="list-group-item d-flex justify-content-between align-items-center">
+                <div>{{ kw.phrase }}</div>
+                <form method="post" action="{{ url_for('dashboard.delete_keyword', keyword_id=kw.id) }}">
+                  <button class="btn btn-sm btn-outline-danger" type="submit">Delete</button>
+                </form>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="text-muted">No keywords yet.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <div>Active matches</div>
+        <form method="post" action="{{ url_for('dashboard.clear_matches_active') }}" onsubmit="return confirm('Clear all active matches? This will cause the next scan to re-alert on any matching items.');">
+          <button class="btn btn-sm btn-outline-danger" type="submit" {% if not active_items %}disabled{% endif %}>Clear matches</button>
+        </form>
+      </div>
+      <div class="card-body">
+        {% if active_items %}
+          <div class="list-group">
+            {% for item in active_items %}
+              <div class="list-group-item d-flex justify-content-between gap-3">
+                <div>
+                  <div class="fw-semibold">{{ item.item_title }}</div>
+                  <div class="small text-muted">
+                    {% if item.auction_title %}{{ item.auction_title }}{% endif %}
+                  </div>
+                  {% if item.product_rating_source and item.product_rating_value is not none %}
+                    <div class="small text-muted mt-1">
+                      {{ item.product_rating_source }}: {{ '%.1f' % item.product_rating_value }}★{% if item.product_rating_count %} ({{ '{:,}'.format(item.product_rating_count) }}){% endif %}
+                    </div>
+                  {% endif %}
+                  <div class="mt-1">
+                    {% if item.item_url %}
+                      <a href="{{ item.item_url }}" target="_blank" rel="noreferrer">View item</a>
+                    {% elif item.event_url %}
+                      <a href="{{ item.event_url }}" target="_blank" rel="noreferrer">View auction</a>
+                    {% endif %}
+                    {% if item.product_url %}
+                      <span class="text-muted"> | </span>
+                      <a href="{{ item.product_url }}" target="_blank" rel="noreferrer">Product link</a>
+                    {% endif %}
+                  </div>
+                </div>
+                <div class="d-flex align-items-start">
+                  <form method="post" action="{{ url_for('dashboard.delete_match', item_id=item.id) }}" onsubmit="return confirm('Delete this match?');">
+                    <button class="btn btn-sm btn-outline-danger" type="submit" title="Delete">&times;</button>
+                  </form>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="text-muted">No matches yet.</div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card mt-4">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <div>Elapsed auctions</div>
+        <form method="post" action="{{ url_for('dashboard.clear_matches_elapsed') }}" onsubmit="return confirm('Clear all elapsed matches?');">
+          <button class="btn btn-sm btn-outline-danger" type="submit" {% if not elapsed_items %}disabled{% endif %}>Clear matches</button>
+        </form>
+      </div>
+      <div class="card-body">
+        {% if elapsed_items %}
+          <div class="list-group">
+            {% for item in elapsed_items %}
+              <div class="list-group-item d-flex justify-content-between gap-3">
+                <div>
+                  <div class="fw-semibold">{{ item.item_title }}</div>
+                  <div class="small text-muted">
+                    {% if item.auction_title %}{{ item.auction_title }}{% endif %}
+                  </div>
+                  {% if item.product_rating_source and item.product_rating_value is not none %}
+                    <div class="small text-muted mt-1">
+                      {{ item.product_rating_source }}: {{ '%.1f' % item.product_rating_value }}★{% if item.product_rating_count %} ({{ '{:,}'.format(item.product_rating_count) }}){% endif %}
+                    </div>
+                  {% endif %}
+                  <div class="mt-1">
+                    {% if item.item_url %}
+                      <a href="{{ item.item_url }}" target="_blank" rel="noreferrer">View item</a>
+                    {% elif item.event_url %}
+                      <a href="{{ item.event_url }}" target="_blank" rel="noreferrer">View auction</a>
+                    {% endif %}
+                    {% if item.product_url %}
+                      <span class="text-muted"> | </span>
+                      <a href="{{ item.product_url }}" target="_blank" rel="noreferrer">Product link</a>
+                    {% endif %}
+                  </div>
+                </div>
+                <div class="d-flex align-items-start">
+                  <form method="post" action="{{ url_for('dashboard.delete_match', item_id=item.id) }}" onsubmit="return confirm('Delete this match?');">
+                    <button class="btn btn-sm btn-outline-danger" type="submit" title="Delete">&times;</button>
+                  </form>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="text-muted">No elapsed auctions.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function() {
+    const form = document.getElementById('scanNowForm');
+    if (!form) return;
+
+    const btn = document.getElementById('scanNowBtn');
+    const progress = document.getElementById('scanProgress');
+    const alertEl = document.getElementById('scanAlert');
+
+    function showAlert(kind, text) {
+      alertEl.className = `alert alert-${kind} mt-3`;
+      alertEl.textContent = text;
+      alertEl.classList.remove('d-none');
+    }
+
+    function renderDetails(details) {
+      if (!details || !details.length) return;
+      const rows = details.map(d => {
+        const title = (d.title || 'Auction').toString();
+        const url = (d.event_url || '').toString();
+        const items = (d.items_parsed || 0);
+        const err = d.error ? `<span class="badge text-bg-danger ms-2">${d.error}</span>` : '';
+        const link = url ? `<a href="${url}" target="_blank" rel="noreferrer">${title}</a>` : title;
+        return `<li class="list-group-item d-flex justify-content-between align-items-center"><div>${link}${err}</div><span class="badge text-bg-secondary">${items}</span></li>`;
+      }).join('');
+
+      scanDetails.innerHTML = `
+        <div class="card">
+          <div class="card-header">Last scan auctions</div>
+          <div class="card-body p-0">
+            <ul class="list-group list-group-flush">${rows}</ul>
+          </div>
+        </div>
+      `;
+      scanDetails.classList.remove('d-none');
+    }
+
+    try {
+      const last = sessionStorage.getItem('vw_last_scan');
+      if (last) {
+        sessionStorage.removeItem('vw_last_scan');
+        const payload = JSON.parse(last);
+        if (payload && payload.kind && payload.text) {
+          showAlert(payload.kind, payload.text);
+        }
+      }
+
+      const lastStats = sessionStorage.getItem('vw_last_scan_stats');
+      if (lastStats) {
+        sessionStorage.removeItem('vw_last_scan_stats');
+        const s = JSON.parse(lastStats);
+        renderDetails(s.auction_details || []);
+      }
+    } catch (e) {
+      // ignore
+    }
+
+    form.addEventListener('submit', async function(e) {
+      e.preventDefault();
+      alertEl.classList.add('d-none');
+
+      btn.disabled = true;
+      progress.classList.remove('d-none');
+
+      try {
+        const resp = await fetch(form.action, {
+          method: 'POST',
+          headers: { 'Accept': 'application/json' }
+        });
+
+        let data = null;
+        try {
+          data = await resp.json();
+        } catch (e) {
+          data = null;
+        }
+
+        if (!resp.ok || !data || !data.ok) {
+          const msg = (data && data.error) ? data.error : 'Scan failed. Check server logs for details.';
+          throw new Error(msg);
+        }
+
+        const s = data.stats || {};
+        const msg = `Scan complete. New matches: ${s.new_matches || 0}. Auctions: ${s.auctions || 0}. Items parsed: ${s.items_parsed || 0}. Auction fetch errors: ${s.auction_fetch_errors || 0}`;
+        showAlert('success', msg);
+
+        try {
+          sessionStorage.setItem('vw_last_scan', JSON.stringify({ kind: 'success', text: msg }));
+          sessionStorage.setItem('vw_last_scan_stats', JSON.stringify(s));
+        } catch (e) {
+          // ignore
+        }
+
+        window.location.reload();
+      } catch (err) {
+        const msg = (err && err.message) ? err.message : 'Scan failed. Check server logs for details.';
+        showAlert('danger', msg);
+
+        try {
+          sessionStorage.setItem('vw_last_scan', JSON.stringify({ kind: 'danger', text: msg }));
+        } catch (e) {
+          // ignore
+        }
+      } finally {
+        btn.disabled = false;
+        progress.classList.add('d-none');
+      }
+    });
+  })();
+</script>
+{% endblock %}
